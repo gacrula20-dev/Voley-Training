@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">VóleyPlan</string>
+    <string name="nav_agenda">Agenda</string>
+    <string name="nav_planner">Planificar</string>
+    <string name="nav_board">Pizarrón</string>
+    <string name="nav_drills">Ejercicios</string>
+    <string name="nav_history">Historial</string>
+    <string name="share_pdf_chooser">Compartir planificación PDF</string>
+    <string name="pdf_export_title">Exportar planificación a PDF (A4)</string>
+    <string name="pdf_include_blank_court">Incluir cancha en blanco para anotaciones a mano</string>
+    <string name="pdf_generate_and_share">Generar y Compartir PDF</string>
+    <string name="pdf_error_no_app">No se encontró una aplicación para compartir el archivo PDF.</string>
+</resources>
