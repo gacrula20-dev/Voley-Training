@@ -1,5 +1,8 @@
 package com.example.ui.court
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,13 +32,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SportsVolleyball
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,10 +66,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.SavedDiagramEntity
 import com.example.data.local.SessionWithBlocks
+import com.example.data.local.TacticalAnimationEntity
+import com.example.data.model.AnimationKeyframe
+import com.example.data.model.CourtBoardType
 import com.example.data.model.CourtItem
 import com.example.data.model.CourtItemType
 import com.example.data.model.CourtStroke
@@ -84,6 +99,8 @@ import com.example.ui.theme.CourtRoyalBlue
 import com.example.ui.theme.CourtSky
 import com.example.ui.theme.IceWhite
 import java.util.UUID
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 sealed interface BoardBinding {
     data object Standalone : BoardBinding
@@ -120,7 +137,13 @@ fun TacticalBoardScreen(
     binding: BoardBinding,
     allSessions: List<SessionWithBlocks>,
     savedDiagrams: List<SavedDiagramEntity>,
+    animationFrames: List<AnimationKeyframe>,
+    activeFrameIndex: Int,
+    activeAnimationTitle: String,
+    savedAnimations: List<TacticalAnimationEntity>,
+    autoPlayTrigger: Int,
     onDiagramChange: (TacticalDiagram, Boolean) -> Unit,
+    onChangeBoardType: (CourtBoardType) -> Unit,
     onPushUndoSnapshot: () -> Unit,
     onUndo: () -> Unit,
     onClear: () -> Unit,
@@ -130,6 +153,14 @@ fun TacticalBoardScreen(
     onLoadSavedDiagram: (TacticalDiagram) -> Unit,
     onDeleteSavedDiagram: (Long) -> Unit,
     onCancelBinding: () -> Unit,
+    onSelectFrame: (Int) -> Unit,
+    onAddKeyframe: () -> Unit,
+    onDeleteKeyframe: (Int) -> Unit,
+    onUpdateKeyframeMeta: (index: Int, label: String, durationMs: Long) -> Unit,
+    onResetAnimation: () -> Unit,
+    onSaveAnimation: (title: String, description: String, sessionId: Long?) -> Unit,
+    onLoadAnimation: (TacticalAnimationEntity) -> Unit,
+    onDeleteAnimation: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var toolMode by remember { mutableStateOf(BoardToolMode.MOVE) }
@@ -139,9 +170,91 @@ fun TacticalBoardScreen(
     var isArrow by remember { mutableStateOf(true) }
     var isDashed by remember { mutableStateOf(false) }
 
+    // Animation studio playback states
+    var isPlaying by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var playbackProgress by remember { mutableFloatStateOf(0f) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var loopEnabled by remember { mutableStateOf(true) }
+    var showTrails by remember { mutableStateOf(true) }
+
     var showSaveStandaloneSheet by remember { mutableStateOf(false) }
     var showLibrarySheet by remember { mutableStateOf(false) }
     var showSaveTitleDialog by remember { mutableStateOf(false) }
+
+    // Jump straight into ANIMATE mode & play when an animation is launched from SessionDetail or Library
+    LaunchedEffect(autoPlayTrigger) {
+        if (autoPlayTrigger > 0) {
+            toolMode = BoardToolMode.ANIMATE
+            selectedItemId = null
+            isScrubbing = false
+            playbackProgress = 0f
+            isPlaying = animationFrames.size >= 2
+        }
+    }
+
+    // Keep timeline slider synchronized with active editable frame when paused
+    LaunchedEffect(activeFrameIndex, animationFrames.size, isPlaying, isScrubbing) {
+        if (!isPlaying && !isScrubbing) {
+            val maxIdx = (animationFrames.size - 1).coerceAtLeast(0)
+            playbackProgress = activeFrameIndex.coerceIn(0, maxIdx).toFloat()
+        }
+    }
+
+    // 60 FPS keyframe animation playback loop
+    LaunchedEffect(isPlaying, playbackSpeed, loopEnabled, animationFrames) {
+        if (!isPlaying || animationFrames.size < 2) return@LaunchedEffect
+        val maxProg = (animationFrames.size - 1).toFloat()
+        if (playbackProgress >= maxProg - 0.001f) {
+            playbackProgress = 0f
+        }
+        var lastNanos = 0L
+        while (isPlaying) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = frameNanos
+                } else {
+                    val deltaMs = ((frameNanos - lastNanos) / 1_000_000f).coerceIn(0f, 100f)
+                    lastNanos = frameNanos
+                    val segIdx = floor(playbackProgress).toInt().coerceIn(0, animationFrames.lastIndex - 1)
+                    val segDurationMs = (animationFrames[segIdx].durationMs.coerceAtLeast(350L).toFloat() / playbackSpeed)
+                        .coerceAtLeast(150f)
+                    val next = playbackProgress + (deltaMs / segDurationMs)
+                    if (next >= maxProg) {
+                        if (loopEnabled) {
+                            playbackProgress = 0f
+                        } else {
+                            playbackProgress = maxProg
+                            isPlaying = false
+                            onSelectFrame(animationFrames.lastIndex)
+                        }
+                    } else {
+                        playbackProgress = next
+                    }
+                }
+            }
+        }
+    }
+
+    val isAnimatingCanvas = toolMode == BoardToolMode.ANIMATE && (isPlaying || isScrubbing) && animationFrames.size >= 2
+    val renderedDiagram = remember(isAnimatingCanvas, animationFrames, playbackProgress, diagram) {
+        if (isAnimatingCanvas) {
+            CourtAnimationEngine.interpolateDiagram(animationFrames, playbackProgress)
+        } else {
+            diagram
+        }
+    }
+    val activeMotionTrails = remember(toolMode, showTrails, isAnimatingCanvas, animationFrames, playbackProgress, activeFrameIndex) {
+        if (toolMode == BoardToolMode.ANIMATE && showTrails && animationFrames.size >= 2) {
+            if (isAnimatingCanvas) {
+                CourtAnimationEngine.computeTrailsDuringPlayback(animationFrames, playbackProgress)
+            } else {
+                CourtAnimationEngine.computeTrailsForTransition(animationFrames, activeFrameIndex)
+            }
+        } else {
+            emptyList()
+        }
+    }
 
     val bindingTitle = when (binding) {
         BoardBinding.Standalone -> "Pizarrón Táctico"
@@ -154,17 +267,71 @@ fun TacticalBoardScreen(
     }
 
     fun addItemToCourt(type: CourtItemType, label: String) {
-        // Place Team A on lower half, Team B on upper half, slight stagger based on count
         val existingCount = diagram.items.count { it.type == type }
         val offsetX = ((existingCount % 3) - 1) * 0.22f
         val offsetY = ((existingCount / 3) % 2) * 0.14f
-        val baseX = (0.5f + offsetX).coerceIn(0.14f, 0.86f)
-        val baseY = when (type) {
-            CourtItemType.TEAM_A -> (0.68f + offsetY).coerceIn(0.55f, 0.90f)
-            CourtItemType.TEAM_B -> (0.30f - offsetY).coerceIn(0.10f, 0.44f)
-            CourtItemType.BALL -> (0.50f + (existingCount % 2) * 0.08f)
-            CourtItemType.CONE -> (0.60f + offsetY).coerceIn(0.18f, 0.86f)
-            CourtItemType.TARGET_RING -> (0.24f + offsetY).coerceIn(0.14f, 0.86f)
+        val (baseX, baseY) = when (diagram.boardType) {
+            CourtBoardType.FULL_COURT -> {
+                val x = (0.5f + offsetX).coerceIn(0.14f, 0.86f)
+                val y = when (type) {
+                    CourtItemType.TEAM_A -> (0.68f + offsetY).coerceIn(0.55f, 0.90f)
+                    CourtItemType.TEAM_B -> (0.30f - offsetY).coerceIn(0.10f, 0.44f)
+                    CourtItemType.BALL -> (0.50f + (existingCount % 2) * 0.08f)
+                    CourtItemType.CONE -> (0.60f + offsetY).coerceIn(0.18f, 0.86f)
+                    CourtItemType.TARGET_RING -> (0.24f + offsetY).coerceIn(0.14f, 0.86f)
+                }
+                x to y
+            }
+
+            CourtBoardType.HALF_COURT -> {
+                val x = (0.5f + offsetX).coerceIn(0.14f, 0.86f)
+                val y = when (type) {
+                    CourtItemType.TEAM_A -> (0.56f + offsetY).coerceIn(0.38f, 0.86f)
+                    CourtItemType.TEAM_B -> (0.14f + (existingCount / 3) * 0.10f).coerceIn(0.08f, 0.30f)
+                    CourtItemType.BALL -> (0.35f + (existingCount % 2) * 0.08f)
+                    CourtItemType.CONE -> (0.48f + offsetY).coerceIn(0.18f, 0.84f)
+                    CourtItemType.TARGET_RING -> (0.26f + offsetY).coerceIn(0.14f, 0.82f)
+                }
+                x to y
+            }
+
+            CourtBoardType.NET_FRONT -> {
+                val x = (0.5f + offsetX).coerceIn(0.14f, 0.86f)
+                val y = when (type) {
+                    CourtItemType.TEAM_A -> (0.68f + (existingCount / 3) * 0.14f).coerceIn(0.58f, 0.86f)
+                    CourtItemType.TEAM_B -> (0.32f - (existingCount / 3) * 0.14f).coerceIn(0.14f, 0.42f)
+                    CourtItemType.BALL -> 0.50f
+                    CourtItemType.CONE -> (0.74f).coerceIn(0.18f, 0.86f)
+                    CourtItemType.TARGET_RING -> (0.24f).coerceIn(0.14f, 0.86f)
+                }
+                x to y
+            }
+
+            CourtBoardType.HORIZONTAL_COURT -> {
+                val rowOff = ((existingCount % 3) - 1) * 0.24f
+                val colOff = ((existingCount / 3) % 2) * 0.14f
+                val y = (0.5f + rowOff).coerceIn(0.14f, 0.86f)
+                val x = when (type) {
+                    CourtItemType.TEAM_A -> (0.30f - colOff).coerceIn(0.10f, 0.44f)
+                    CourtItemType.TEAM_B -> (0.70f + colOff).coerceIn(0.56f, 0.90f)
+                    CourtItemType.BALL -> (0.50f + (existingCount % 2) * 0.06f)
+                    CourtItemType.CONE -> (0.40f - colOff).coerceIn(0.14f, 0.86f)
+                    CourtItemType.TARGET_RING -> (0.76f - colOff).coerceIn(0.14f, 0.86f)
+                }
+                x to y
+            }
+
+            CourtBoardType.BLANK_BOARD -> {
+                val x = (0.5f + offsetX).coerceIn(0.16f, 0.84f)
+                val y = when (type) {
+                    CourtItemType.TEAM_A -> (0.64f + offsetY).coerceIn(0.20f, 0.84f)
+                    CourtItemType.TEAM_B -> (0.34f - offsetY).coerceIn(0.16f, 0.80f)
+                    CourtItemType.BALL -> 0.50f
+                    CourtItemType.CONE -> (0.56f + offsetY).coerceIn(0.18f, 0.84f)
+                    CourtItemType.TARGET_RING -> (0.28f + offsetY).coerceIn(0.18f, 0.84f)
+                }
+                x to y
+            }
         }
         val newItem = CourtItem(
             id = UUID.randomUUID().toString(),
@@ -216,10 +383,14 @@ fun TacticalBoardScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (toolMode == BoardToolMode.MOVE) {
-                            "Arrastrá fichas con el dedo • 9×18 m"
-                        } else {
-                            "Dibujá trayectorias y flechas sobre la cancha"
+                        text = when (toolMode) {
+                            BoardToolMode.MOVE -> "${diagram.boardType.displayName} • ${diagram.boardType.dimensionsLabel}"
+                            BoardToolMode.DRAW -> "Dibujá trayectorias • ${diagram.boardType.displayName}"
+                            BoardToolMode.ANIMATE -> if (isPlaying) {
+                                "Reproduciendo • ${if (playbackSpeed == 1f) "1×" else "${playbackSpeed}×"} • ${diagram.boardType.shortLabel}"
+                            } else {
+                                "Mové fichas en cada fotograma • ${diagram.boardType.shortLabel}"
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -241,6 +412,50 @@ fun TacticalBoardScreen(
             }
         }
 
+        // Board Type Selector Strip (Full, Half, Net Zone, Horizontal, Blank)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("board_type_selector_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CourtBoardType.entries.forEach { boardType ->
+                val selected = diagram.boardType == boardType
+                val icon = when (boardType) {
+                    CourtBoardType.FULL_COURT -> Icons.Default.ViewStream
+                    CourtBoardType.HALF_COURT -> Icons.Default.CropSquare
+                    CourtBoardType.NET_FRONT -> Icons.Default.ViewAgenda
+                    CourtBoardType.HORIZONTAL_COURT -> Icons.Default.ViewColumn
+                    CourtBoardType.BLANK_BOARD -> Icons.Default.Grid4x4
+                }
+                FilterChip(
+                    selected = selected,
+                    onClick = { onChangeBoardType(boardType) },
+                    label = {
+                        Text(
+                            text = boardType.shortLabel,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.testTag("board_type_${boardType.name.lowercase()}")
+                )
+            }
+        }
+
         // Action Toolbar: Zonas, Deshacer, Limpiar, Guardar
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -252,7 +467,9 @@ fun TacticalBoardScreen(
                 onClick = {
                     onDiagramChange(diagram.copy(showZones = !diagram.showZones), true)
                 },
-                label = { Text("Zonas") },
+                label = {
+                    Text(if (diagram.boardType == CourtBoardType.BLANK_BOARD) "Grilla" else "Zonas")
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.GridOn,
@@ -324,18 +541,23 @@ fun TacticalBoardScreen(
             }
         }
 
-        // Main Interactive 9x18m Volleyball Court
+        // Main Interactive Volleyball Court (smoothly adapts aspect ratio to selected board type)
+        val animatedCourtAspect by animateFloatAsState(
+            targetValue = renderedDiagram.boardType.previewAspectRatio,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "courtAspectRatio"
+        )
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.66f)
+                .aspectRatio(animatedCourtAspect)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 InteractiveCourtCanvas(
-                    diagram = diagram,
+                    diagram = renderedDiagram,
                     toolMode = toolMode,
                     strokeColorHex = selectedColorHex,
                     strokeIsArrow = isArrow,
@@ -352,14 +574,58 @@ fun TacticalBoardScreen(
                     onStrokeCompleted = { stroke ->
                         onDiagramChange(diagram.copy(strokes = diagram.strokes + stroke), true)
                     },
+                    motionTrails = activeMotionTrails,
+                    interactionEnabled = !isAnimatingCanvas,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("interactive_court_canvas")
                 )
 
+                // Keyframe phase caption overlay while in Animate mode
+                if (toolMode == BoardToolMode.ANIMATE && animationFrames.isNotEmpty()) {
+                    val captionIdx = if (isAnimatingCanvas) {
+                        floor(playbackProgress).toInt().coerceIn(0, animationFrames.lastIndex)
+                    } else {
+                        activeFrameIndex.coerceIn(0, animationFrames.lastIndex)
+                    }
+                    val frameCaption = animationFrames[captionIdx].label.ifBlank { "Paso ${captionIdx + 1}" }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isPlaying) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                            .testTag("anim_canvas_caption_pill")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "F${captionIdx + 1}/${animationFrames.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isPlaying) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = frameCaption,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 // Delete selected item floating chip
                 val selectedItem = diagram.items.find { it.id == selectedItemId }
-                if (selectedItem != null && toolMode == BoardToolMode.MOVE) {
+                if (selectedItem != null && !isAnimatingCanvas && (toolMode == BoardToolMode.MOVE || toolMode == BoardToolMode.ANIMATE)) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
@@ -406,7 +672,7 @@ fun TacticalBoardScreen(
             }
         }
 
-        // Mode Switcher: Move/Tokens vs Draw/Arrows
+        // Mode Switcher: Move/Tokens vs Draw/Arrows vs Animate
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -414,34 +680,60 @@ fun TacticalBoardScreen(
         ) {
             SegmentedButton(
                 selected = toolMode == BoardToolMode.MOVE,
-                onClick = { toolMode = BoardToolMode.MOVE },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                onClick = {
+                    isPlaying = false
+                    isScrubbing = false
+                    toolMode = BoardToolMode.MOVE
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.OpenWith,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                }
+                },
+                modifier = Modifier.testTag("board_mode_move")
             ) {
-                Text("Fichas y Objetos")
+                Text("Fichas", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SegmentedButton(
                 selected = toolMode == BoardToolMode.DRAW,
                 onClick = {
+                    isPlaying = false
+                    isScrubbing = false
                     selectedItemId = null
                     toolMode = BoardToolMode.DRAW
                 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Draw,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                }
+                },
+                modifier = Modifier.testTag("board_mode_draw")
             ) {
-                Text("Lápiz y Flechas")
+                Text("Lápiz", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SegmentedButton(
+                selected = toolMode == BoardToolMode.ANIMATE,
+                onClick = {
+                    selectedItemId = null
+                    toolMode = BoardToolMode.ANIMATE
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.Movie,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                modifier = Modifier.testTag("board_mode_animate")
+            ) {
+                Text("Animar", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -452,7 +744,8 @@ fun TacticalBoardScreen(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (toolMode == BoardToolMode.MOVE) {
+            when (toolMode) {
+                BoardToolMode.MOVE -> {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -586,8 +879,9 @@ fun TacticalBoardScreen(
                         }
                     }
                 }
-            } else {
-                // Draw / Pencil Controls
+                }
+                BoardToolMode.DRAW -> {
+                    // Draw / Pencil Controls
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -664,6 +958,77 @@ fun TacticalBoardScreen(
                                 .testTag("stroke_toggle_dashed")
                         )
                     }
+                }
+                }
+                BoardToolMode.ANIMATE -> {
+                    TacticalAnimationPanel(
+                        frames = animationFrames,
+                        activeFrameIndex = activeFrameIndex,
+                        activeAnimationTitle = activeAnimationTitle,
+                        isPlaying = isPlaying,
+                        playbackProgress = playbackProgress,
+                        playbackSpeed = playbackSpeed,
+                        loopEnabled = loopEnabled,
+                        showTrails = showTrails,
+                        savedAnimations = savedAnimations,
+                        allSessions = allSessions,
+                        onTogglePlay = {
+                            if (animationFrames.size >= 2) {
+                                isScrubbing = false
+                                isPlaying = !isPlaying
+                            }
+                        },
+                        onStepPrevious = {
+                            isPlaying = false
+                            isScrubbing = false
+                            val prev = (activeFrameIndex - 1).coerceAtLeast(0)
+                            onSelectFrame(prev)
+                        },
+                        onStepNext = {
+                            isPlaying = false
+                            isScrubbing = false
+                            val next = (activeFrameIndex + 1).coerceAtMost(animationFrames.lastIndex)
+                            onSelectFrame(next)
+                        },
+                        onScrubProgress = { value ->
+                            isPlaying = false
+                            isScrubbing = true
+                            playbackProgress = value
+                        },
+                        onSpeedChange = { playbackSpeed = it },
+                        onToggleLoop = { loopEnabled = !loopEnabled },
+                        onToggleTrails = { showTrails = !showTrails },
+                        onSelectFrame = { idx ->
+                            isPlaying = false
+                            isScrubbing = false
+                            onSelectFrame(idx)
+                        },
+                        onAddKeyframe = {
+                            isPlaying = false
+                            isScrubbing = false
+                            onAddKeyframe()
+                        },
+                        onDeleteKeyframe = { idx ->
+                            isPlaying = false
+                            isScrubbing = false
+                            onDeleteKeyframe(idx)
+                        },
+                        onUpdateKeyframeMeta = onUpdateKeyframeMeta,
+                        onResetAnimation = {
+                            isPlaying = false
+                            isScrubbing = false
+                            playbackProgress = 0f
+                            onResetAnimation()
+                        },
+                        onSaveAnimation = onSaveAnimation,
+                        onLoadAnimation = { anim ->
+                            isPlaying = false
+                            isScrubbing = false
+                            onLoadAnimation(anim)
+                        },
+                        onDeleteAnimation = onDeleteAnimation,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

@@ -15,6 +15,7 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import com.example.data.local.SessionWithBlocks
 import com.example.data.model.BlockPhase
+import com.example.data.model.CourtBoardType
 import com.example.data.model.DiagramSerializer
 import com.example.data.model.SequenceActionType
 import com.example.data.model.TacticalDiagram
@@ -27,7 +28,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 data class PdfExportOptions(
-    val includeBlankHandNotesCourt: Boolean = true
+    val includeBlankHandNotesCourt: Boolean = true,
+    val blankCourtBoardType: CourtBoardType = CourtBoardType.FULL_COURT
 )
 
 object SessionPdfExporter {
@@ -469,8 +471,8 @@ object SessionPdfExporter {
                     top = cursorY,
                     width = courtWidth,
                     height = blankSectionHeight - 10f,
-                    title = "Cancha 9×18 m (solo líneas y red)",
-                    diagram = TacticalDiagram(showZones = false),
+                    title = "${options.blankCourtBoardType.displayName} (${options.blankCourtBoardType.dimensionsLabel})",
+                    diagram = TacticalDiagram(showZones = false, boardType = options.blankCourtBoardType),
                     blankForHandNotes = true
                 )
 

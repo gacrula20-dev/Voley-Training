@@ -27,7 +27,9 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ActionSequenceEntity
 import com.example.data.local.SessionWithBlocks
+import com.example.data.local.TacticalAnimationEntity
 import com.example.data.local.TrainingBlockEntity
 import com.example.data.model.BlockPhase
 import com.example.data.model.DiagramSerializer
@@ -74,6 +77,7 @@ import com.example.util.DateFormatters
 @Composable
 fun SessionDetailScreen(
     sessionWithBlocks: SessionWithBlocks,
+    linkedAnimations: List<TacticalAnimationEntity>,
     isExportingPdf: Boolean,
     onBack: () -> Unit,
     onEdit: () -> Unit,
@@ -87,6 +91,8 @@ fun SessionDetailScreen(
     onAddSequence: () -> Unit,
     onEditSequence: (ActionSequenceEntity) -> Unit,
     onDeleteSequence: (Long) -> Unit,
+    onPlayAnimation: (TacticalAnimationEntity) -> Unit,
+    onCreateAnimation: () -> Unit,
     onExportPdf: (PdfExportOptions) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -407,6 +413,95 @@ fun SessionDetailScreen(
                         onEdit = { onEditSequence(sequence) },
                         onDelete = { onDeleteSequence(sequence.id) }
                     )
+                }
+            }
+
+            // Linked Tactical Animations Section
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ANIMACIONES EN PIZARRÓN (${linkedAnimations.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(
+                        onClick = onCreateAnimation,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("detail_create_animation_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Movie,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Crear animación", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            if (linkedAnimations.isNotEmpty()) {
+                itemsIndexed(linkedAnimations, key = { _, anim -> "anim_${anim.id}" }) { _, anim ->
+                    val frameCount = remember(anim.framesJson) { anim.parsedFrames().size }
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = anim.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (anim.description.isNotBlank()) {
+                                    Text(
+                                        text = anim.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "$frameCount fotogramas animados",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Button(
+                                onClick = { onPlayAnimation(anim) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("detail_play_animation_${anim.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Reproducir", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
 

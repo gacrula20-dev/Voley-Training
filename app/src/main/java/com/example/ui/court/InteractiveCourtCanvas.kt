@@ -26,7 +26,8 @@ import kotlin.math.hypot
 
 enum class BoardToolMode {
     MOVE,
-    DRAW
+    DRAW,
+    ANIMATE
 }
 
 @Composable
@@ -41,7 +42,9 @@ fun InteractiveCourtCanvas(
     onMoveItem: (itemId: String, newX: Float, newY: Float) -> Unit,
     onDragStartForUndo: () -> Unit,
     onStrokeCompleted: (CourtStroke) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    motionTrails: List<MotionTrail> = emptyList(),
+    interactionEnabled: Boolean = true
 ) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var activeStrokePoints by remember { mutableStateOf<List<NormalizedPoint>>(emptyList()) }
@@ -56,9 +59,11 @@ fun InteractiveCourtCanvas(
     val latestOnMoveItem by rememberUpdatedState(onMoveItem)
     val latestOnDragStart by rememberUpdatedState(onDragStartForUndo)
     val latestOnStrokeCompleted by rememberUpdatedState(onStrokeCompleted)
+    val latestInteractionEnabled by rememberUpdatedState(interactionEnabled)
 
     fun findHitItem(px: Float, py: Float, bounds: CourtBounds): CourtItem? {
-        val hitRadius = (bounds.courtWidth * 0.14f).coerceIn(36f, 84f)
+        val baseDim = minOf(bounds.courtWidth, bounds.courtHeight)
+        val hitRadius = (baseDim * 0.14f).coerceIn(36f, 84f)
         return latestDiagram.items
             .asReversed()
             .minByOrNull { item ->
@@ -92,11 +97,13 @@ fun InteractiveCourtCanvas(
             .onSizeChanged { canvasSize = it }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
+                    if (!latestInteractionEnabled) return@detectTapGestures
                     if (canvasSize.width == 0 || canvasSize.height == 0) return@detectTapGestures
-                    if (latestToolMode == BoardToolMode.MOVE) {
+                    if (latestToolMode == BoardToolMode.MOVE || latestToolMode == BoardToolMode.ANIMATE) {
                         val bounds = CourtGeometry.compute(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
+                            canvasWidth = canvasSize.width.toFloat(),
+                            canvasHeight = canvasSize.height.toFloat(),
+                            boardType = latestDiagram.boardType,
                             marginFraction = 0.085f
                         )
                         val hit = findHitItem(offset.x, offset.y, bounds)
@@ -107,14 +114,16 @@ fun InteractiveCourtCanvas(
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { startOffset ->
+                        if (!latestInteractionEnabled) return@detectDragGestures
                         if (canvasSize.width == 0 || canvasSize.height == 0) return@detectDragGestures
                         val bounds = CourtGeometry.compute(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
+                            canvasWidth = canvasSize.width.toFloat(),
+                            canvasHeight = canvasSize.height.toFloat(),
+                            boardType = latestDiagram.boardType,
                             marginFraction = 0.085f
                         )
                         when (latestToolMode) {
-                            BoardToolMode.MOVE -> {
+                            BoardToolMode.MOVE, BoardToolMode.ANIMATE -> {
                                 val hit = findHitItem(startOffset.x, startOffset.y, bounds)
                                 draggingItemId = hit?.id
                                 latestOnSelectItem(hit?.id)
@@ -134,16 +143,18 @@ fun InteractiveCourtCanvas(
                         }
                     },
                     onDrag = { change, _ ->
+                        if (!latestInteractionEnabled) return@detectDragGestures
                         change.consume()
                         if (canvasSize.width == 0 || canvasSize.height == 0) return@detectDragGestures
                         val bounds = CourtGeometry.compute(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
+                            canvasWidth = canvasSize.width.toFloat(),
+                            canvasHeight = canvasSize.height.toFloat(),
+                            boardType = latestDiagram.boardType,
                             marginFraction = 0.085f
                         )
                         val pos = change.position
                         when (latestToolMode) {
-                            BoardToolMode.MOVE -> {
+                            BoardToolMode.MOVE, BoardToolMode.ANIMATE -> {
                                 val id = draggingItemId ?: return@detectDragGestures
                                 latestOnMoveItem(
                                     id,
@@ -163,7 +174,7 @@ fun InteractiveCourtCanvas(
                         }
                     },
                     onDragEnd = {
-                        if (latestToolMode == BoardToolMode.DRAW && activeStrokePoints.size >= 2) {
+                        if (latestInteractionEnabled && latestToolMode == BoardToolMode.DRAW && activeStrokePoints.size >= 2) {
                             latestOnStrokeCompleted(
                                 CourtStroke(
                                     id = UUID.randomUUID().toString(),
@@ -191,8 +202,9 @@ fun InteractiveCourtCanvas(
                 height = size.height,
                 diagram = diagram,
                 style = CourtStyle.DARK_COURTSIDE,
-                selectedItemId = selectedItemId,
-                activeStroke = liveStroke
+                selectedItemId = if (interactionEnabled) selectedItemId else null,
+                activeStroke = if (interactionEnabled) liveStroke else null,
+                motionTrails = motionTrails
             )
         }
     }
@@ -206,7 +218,7 @@ fun TacticalBoardPreview(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(0.62f)
+            .aspectRatio(diagram.boardType.previewAspectRatio)
     ) {
         drawIntoCanvas { canvas ->
             CourtCanvasRenderer.drawCourt(

@@ -64,6 +64,25 @@ val DefaultCategories = listOf(
     "Mayores"
 )
 
+enum class CourtBoardType(
+    val displayName: String,
+    val shortLabel: String,
+    val dimensionsLabel: String,
+    val courtAspectRatio: Float,
+    val previewAspectRatio: Float
+) {
+    FULL_COURT("Cancha completa", "Completa", "9×18 m", 9f / 18f, 0.66f),
+    HALF_COURT("Media cancha", "Media", "9×9 m", 9f / 9f, 0.96f),
+    NET_FRONT("Zona de red", "Red 3m", "9×6 m", 9f / 6f, 1.24f),
+    HORIZONTAL_COURT("Horizontal", "Horizontal", "18×9 m", 18f / 9f, 1.48f),
+    BLANK_BOARD("Pizarra libre", "Libre", "Grilla táctica", 1.15f, 1.05f);
+
+    companion object {
+        fun fromKey(key: String?): CourtBoardType =
+            entries.find { it.name == key } ?: FULL_COURT
+    }
+}
+
 enum class CourtItemType {
     TEAM_A,
     TEAM_B,
@@ -100,7 +119,8 @@ data class CourtStroke(
 data class TacticalDiagram(
     val items: List<CourtItem> = emptyList(),
     val strokes: List<CourtStroke> = emptyList(),
-    val showZones: Boolean = true
+    val showZones: Boolean = true,
+    val boardType: CourtBoardType = CourtBoardType.FULL_COURT
 ) {
     val isEmpty: Boolean
         get() = items.isEmpty() && strokes.isEmpty()
@@ -115,6 +135,14 @@ data class ActionStep(
     val diagramJson: String = ""
 )
 
+@JsonClass(generateAdapter = true)
+data class AnimationKeyframe(
+    val id: String,
+    val label: String = "",
+    val durationMs: Long = 1200L,
+    val diagram: TacticalDiagram = TacticalDiagram(showZones = true)
+)
+
 object DiagramSerializer {
     private val moshi: Moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
@@ -123,6 +151,8 @@ object DiagramSerializer {
     private val adapter = moshi.adapter(TacticalDiagram::class.java)
     private val stepListType = Types.newParameterizedType(List::class.java, ActionStep::class.java)
     private val stepListAdapter = moshi.adapter<List<ActionStep>>(stepListType)
+    private val keyframeListType = Types.newParameterizedType(List::class.java, AnimationKeyframe::class.java)
+    private val keyframeListAdapter = moshi.adapter<List<AnimationKeyframe>>(keyframeListType)
 
     fun toJson(diagram: TacticalDiagram): String {
         if (diagram.isEmpty) return ""
@@ -143,6 +173,17 @@ object DiagramSerializer {
     fun stepsFromJson(json: String?): List<ActionStep> {
         if (json.isNullOrBlank()) return emptyList()
         return runCatching { stepListAdapter.fromJson(json) ?: emptyList() }
+            .getOrDefault(emptyList())
+    }
+
+    fun keyframesToJson(frames: List<AnimationKeyframe>): String {
+        if (frames.isEmpty()) return "[]"
+        return runCatching { keyframeListAdapter.toJson(frames) }.getOrDefault("[]")
+    }
+
+    fun keyframesFromJson(json: String?): List<AnimationKeyframe> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching { keyframeListAdapter.fromJson(json) ?: emptyList() }
             .getOrDefault(emptyList())
     }
 }

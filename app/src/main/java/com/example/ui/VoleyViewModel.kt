@@ -7,11 +7,14 @@ import com.example.data.local.ActionSequenceEntity
 import com.example.data.local.DrillEntity
 import com.example.data.local.SavedDiagramEntity
 import com.example.data.local.SessionWithBlocks
+import com.example.data.local.TacticalAnimationEntity
 import com.example.data.local.TrainingBlockEntity
 import com.example.data.local.TrainingSessionEntity
 import com.example.data.local.VoleyDatabase
 import com.example.data.model.ActionStep
+import com.example.data.model.AnimationKeyframe
 import com.example.data.model.BlockPhase
+import com.example.data.model.CourtBoardType
 import com.example.data.model.DiagramSerializer
 import com.example.data.model.Fundamental
 import com.example.data.model.SequenceActionType
@@ -156,6 +159,9 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
     val savedDiagrams: StateFlow<List<SavedDiagramEntity>> = repository.savedDiagrams
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val savedAnimations: StateFlow<List<TacticalAnimationEntity>> = repository.allAnimations
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _currentTab = MutableStateFlow(VoleyTab.AGENDA)
     val currentTab: StateFlow<VoleyTab> = _currentTab.asStateFlow()
 
@@ -181,6 +187,28 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _boardBinding = MutableStateFlow<BoardBinding>(BoardBinding.Standalone)
     val boardBinding: StateFlow<BoardBinding> = _boardBinding.asStateFlow()
+
+    // Tactical Board Animation Studio State
+    private val _animationFrames = MutableStateFlow(
+        listOf(
+            AnimationKeyframe(
+                id = UUID.randomUUID().toString(),
+                label = "Posición inicial",
+                durationMs = 1300L,
+                diagram = TacticalDiagram(showZones = true)
+            )
+        )
+    )
+    val animationFrames: StateFlow<List<AnimationKeyframe>> = _animationFrames.asStateFlow()
+
+    private val _activeFrameIndex = MutableStateFlow(0)
+    val activeFrameIndex: StateFlow<Int> = _activeFrameIndex.asStateFlow()
+
+    private val _activeAnimationTitle = MutableStateFlow("")
+    val activeAnimationTitle: StateFlow<String> = _activeAnimationTitle.asStateFlow()
+
+    private val _animationAutoPlayTrigger = MutableStateFlow(0)
+    val animationAutoPlayTrigger: StateFlow<Int> = _animationAutoPlayTrigger.asStateFlow()
 
     private var returnTabAfterBoard: VoleyTab = VoleyTab.AGENDA
     private var returnDetailSessionId: Long? = null
@@ -603,8 +631,10 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
     fun openBoardForDraftBlock(draftBlock: DraftBlock) {
         returnTabAfterBoard = VoleyTab.PLANNER
         returnDetailSessionId = null
+        val loaded = DiagramSerializer.fromJson(draftBlock.diagramJson)
         _boardBinding.value = BoardBinding.DraftBlock(draftBlock.localId, draftBlock.name)
-        _boardDiagram.value = DiagramSerializer.fromJson(draftBlock.diagramJson)
+        _boardDiagram.value = loaded
+        resetAnimationToSingleDiagram(loaded)
         _undoStack.value = emptyList()
         _currentTab.value = VoleyTab.BOARD
     }
@@ -613,8 +643,10 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
         returnTabAfterBoard = VoleyTab.PLANNER
         returnDetailSessionId = null
         val draft = _plannerDraft.value
+        val loaded = DiagramSerializer.fromJson(draft.sessionDiagramJson)
         _boardBinding.value = BoardBinding.DraftSession(draft.title)
-        _boardDiagram.value = DiagramSerializer.fromJson(draft.sessionDiagramJson)
+        _boardDiagram.value = loaded
+        resetAnimationToSingleDiagram(loaded)
         _undoStack.value = emptyList()
         _currentTab.value = VoleyTab.BOARD
     }
@@ -623,8 +655,10 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
         returnTabAfterBoard = fromTab
         returnDetailSessionId = sessionId
         _selectedSessionDetailId.value = null
+        val loaded = DiagramSerializer.fromJson(block.diagramJson)
         _boardBinding.value = BoardBinding.PersistedBlock(sessionId, block.id, block.name)
-        _boardDiagram.value = DiagramSerializer.fromJson(block.diagramJson)
+        _boardDiagram.value = loaded
+        resetAnimationToSingleDiagram(loaded)
         _undoStack.value = emptyList()
         _currentTab.value = VoleyTab.BOARD
     }
@@ -633,8 +667,10 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
         returnTabAfterBoard = fromTab
         returnDetailSessionId = session.id
         _selectedSessionDetailId.value = null
+        val loaded = DiagramSerializer.fromJson(session.sessionDiagramJson)
         _boardBinding.value = BoardBinding.PersistedSession(session.id, session.title)
-        _boardDiagram.value = DiagramSerializer.fromJson(session.sessionDiagramJson)
+        _boardDiagram.value = loaded
+        resetAnimationToSingleDiagram(loaded)
         _undoStack.value = emptyList()
         _currentTab.value = VoleyTab.BOARD
     }
@@ -642,10 +678,35 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
     fun openBoardForDrill(drill: DrillEntity) {
         returnTabAfterBoard = VoleyTab.DRILLS
         returnDetailSessionId = null
+        val loaded = DiagramSerializer.fromJson(drill.diagramJson)
         _boardBinding.value = BoardBinding.Drill(drill.id, drill.name)
-        _boardDiagram.value = DiagramSerializer.fromJson(drill.diagramJson)
+        _boardDiagram.value = loaded
+        resetAnimationToSingleDiagram(loaded)
         _undoStack.value = emptyList()
         _currentTab.value = VoleyTab.BOARD
+    }
+
+    private fun syncActiveFrameDiagram(diagram: TacticalDiagram) {
+        val frames = _animationFrames.value
+        val idx = _activeFrameIndex.value
+        if (idx in frames.indices) {
+            _animationFrames.value = frames.mapIndexed { i, frame ->
+                if (i == idx) frame.copy(diagram = diagram) else frame
+            }
+        }
+    }
+
+    private fun resetAnimationToSingleDiagram(diagram: TacticalDiagram) {
+        _animationFrames.value = listOf(
+            AnimationKeyframe(
+                id = UUID.randomUUID().toString(),
+                label = "Posición inicial",
+                durationMs = 1300L,
+                diagram = diagram
+            )
+        )
+        _activeFrameIndex.value = 0
+        _activeAnimationTitle.value = ""
     }
 
     fun pushBoardUndoSnapshot() {
@@ -658,27 +719,168 @@ class VoleyViewModel(application: Application) : AndroidViewModel(application) {
             pushBoardUndoSnapshot()
         }
         _boardDiagram.value = newDiagram
+        syncActiveFrameDiagram(newDiagram)
     }
 
     fun undoBoard() {
         val stack = _undoStack.value
         if (stack.isNotEmpty()) {
-            _boardDiagram.value = stack.last()
+            val restored = stack.last()
+            _boardDiagram.value = restored
             _undoStack.value = stack.dropLast(1)
+            syncActiveFrameDiagram(restored)
         }
     }
 
     fun clearBoard() {
         if (!_boardDiagram.value.isEmpty) {
             pushBoardUndoSnapshot()
-            _boardDiagram.value = TacticalDiagram(showZones = _boardDiagram.value.showZones)
+            val blank = TacticalDiagram(
+                showZones = _boardDiagram.value.showZones,
+                boardType = _boardDiagram.value.boardType
+            )
+            _boardDiagram.value = blank
+            syncActiveFrameDiagram(blank)
+        }
+    }
+
+    fun changeBoardType(boardType: CourtBoardType) {
+        val current = _boardDiagram.value
+        if (current.boardType == boardType) return
+        pushBoardUndoSnapshot()
+        val updated = current.copy(boardType = boardType)
+        _boardDiagram.value = updated
+        _animationFrames.update { frames ->
+            frames.map { frame ->
+                frame.copy(diagram = frame.diagram.copy(boardType = boardType))
+            }
         }
     }
 
     fun loadSavedDiagramIntoBoard(diagram: TacticalDiagram) {
         pushBoardUndoSnapshot()
         _boardDiagram.value = diagram
+        syncActiveFrameDiagram(diagram)
         postMessage("Diagrama cargado en el pizarrón")
+    }
+
+    // --- Tactical Board Animation Studio Actions ---
+
+    fun selectAnimationFrame(index: Int) {
+        val frames = _animationFrames.value
+        if (index !in frames.indices) return
+        _activeFrameIndex.value = index
+        _boardDiagram.value = frames[index].diagram
+        _undoStack.value = emptyList()
+    }
+
+    fun addAnimationKeyframe() {
+        val frames = _animationFrames.value
+        val currentIdx = _activeFrameIndex.value.coerceIn(0, (frames.size - 1).coerceAtLeast(0))
+        val sourceDiagram = _boardDiagram.value
+        // Clone existing dynamic items with IDENTICAL IDs so dragging them creates smooth 60 FPS motion
+        val clonedDiagram = sourceDiagram.copy(
+            items = sourceDiagram.items.map { it.copy() },
+            strokes = emptyList()
+        )
+        val newIndex = currentIdx + 1
+        val newFrame = AnimationKeyframe(
+            id = UUID.randomUUID().toString(),
+            label = "Paso ${newIndex + 1}",
+            durationMs = 1300L,
+            diagram = clonedDiagram
+        )
+        val updated = frames.toMutableList().apply {
+            add(newIndex, newFrame)
+        }
+        _animationFrames.value = updated
+        _activeFrameIndex.value = newIndex
+        _boardDiagram.value = clonedDiagram
+        _undoStack.value = emptyList()
+        postMessage("Fotograma F${newIndex + 1} creado: arrastrá las fichas a su nueva posición")
+    }
+
+    fun deleteAnimationKeyframe(index: Int) {
+        val frames = _animationFrames.value
+        if (frames.size <= 1 || index !in frames.indices) return
+        val updated = frames.filterIndexed { i, _ -> i != index }
+        val nextIdx = index.coerceAtMost(updated.lastIndex)
+        _animationFrames.value = updated
+        _activeFrameIndex.value = nextIdx
+        _boardDiagram.value = updated[nextIdx].diagram
+        _undoStack.value = emptyList()
+        postMessage("Fotograma eliminado")
+    }
+
+    fun updateAnimationKeyframeMeta(index: Int, label: String, durationMs: Long) {
+        val frames = _animationFrames.value
+        if (index !in frames.indices) return
+        _animationFrames.value = frames.mapIndexed { i, frame ->
+            if (i == index) frame.copy(label = label, durationMs = durationMs) else frame
+        }
+    }
+
+    fun resetAnimationStudio() {
+        resetAnimationToSingleDiagram(_boardDiagram.value)
+        postMessage("Animación reiniciada a 1 fotograma")
+    }
+
+    fun saveCurrentAnimation(title: String, description: String, sessionId: Long?) {
+        val frames = _animationFrames.value
+        if (frames.size < 2) {
+            postMessage("Agregá al menos 2 fotogramas para guardar la animación")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveAnimation(
+                TacticalAnimationEntity(
+                    title = title,
+                    description = description,
+                    sessionId = sessionId,
+                    framesJson = DiagramSerializer.keyframesToJson(frames),
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            _activeAnimationTitle.value = title
+            postMessage("Animación \"$title\" guardada")
+        }
+    }
+
+    fun loadAnimationIntoBoard(animation: TacticalAnimationEntity, autoPlay: Boolean = true) {
+        val parsed = animation.parsedFrames()
+        if (parsed.isEmpty()) return
+        _selectedSessionDetailId.value = null
+        _sequenceEditorDraft.value = null
+        _boardBinding.value = BoardBinding.Standalone
+        _animationFrames.value = parsed
+        _activeFrameIndex.value = 0
+        _activeAnimationTitle.value = animation.title
+        _boardDiagram.value = parsed.first().diagram
+        _undoStack.value = emptyList()
+        _currentTab.value = VoleyTab.BOARD
+        if (autoPlay) {
+            _animationAutoPlayTrigger.update { it + 1 }
+        }
+        postMessage("Animación cargada: ${animation.title}")
+    }
+
+    fun openAnimationStudioFromSession(sessionDiagramJson: String) {
+        val initialDiagram = DiagramSerializer.fromJson(sessionDiagramJson)
+        _selectedSessionDetailId.value = null
+        _sequenceEditorDraft.value = null
+        _boardBinding.value = BoardBinding.Standalone
+        _boardDiagram.value = initialDiagram
+        resetAnimationToSingleDiagram(initialDiagram)
+        _undoStack.value = emptyList()
+        _currentTab.value = VoleyTab.BOARD
+        _animationAutoPlayTrigger.update { it + 1 }
+    }
+
+    fun deleteSavedAnimation(animationId: Long) {
+        viewModelScope.launch {
+            repository.deleteAnimation(animationId)
+            postMessage("Animación eliminada")
+        }
     }
 
     fun saveBoundDiagram() {

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import com.example.data.model.ActionStep
+import com.example.data.model.AnimationKeyframe
 import com.example.data.model.BlockPhase
 import com.example.data.model.CourtItem
 import com.example.data.model.CourtItemType
@@ -679,6 +680,204 @@ object SeedData {
             SeedSessionBundle(upcoming1, upcoming1Blocks, upcoming1Sequences),
             SeedSessionBundle(upcoming2, upcoming2Blocks, upcoming2Sequences),
             SeedSessionBundle(completed1, completed1Blocks, emptyList())
+        )
+    }
+
+    fun initialAnimations(): List<TacticalAnimationEntity> {
+        val k1Frames = listOf(
+            AnimationKeyframe(
+                id = "anim_k1_f1",
+                label = "Saque flotante rival",
+                durationMs = 1300L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("a1", CourtItemType.TEAM_A, "A", 0.72f, 0.62f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "L", 0.24f, 0.79f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.52f, 0.81f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "P", 0.80f, 0.77f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "C", 0.46f, 0.60f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "O", 0.84f, 0.64f),
+                        CourtItem("b1", CourtItemType.TEAM_B, "1", 0.74f, 0.06f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.50f, 0.45f),
+                        CourtItem("b3", CourtItemType.TEAM_B, "O", 0.20f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.71f, 0.11f),
+                        CourtItem("ring1", CourtItemType.TARGET_RING, "", 0.65f, 0.56f)
+                    ),
+                    strokes = emptyList(),
+                    showZones = true
+                )
+            ),
+            AnimationKeyframe(
+                id = "anim_k1_f2",
+                label = "Recepción en W hacia el armador",
+                durationMs = 1300L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("a1", CourtItemType.TEAM_A, "A", 0.65f, 0.56f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "L", 0.26f, 0.76f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.52f, 0.77f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "P", 0.78f, 0.74f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "C", 0.45f, 0.65f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "O", 0.85f, 0.66f),
+                        CourtItem("b1", CourtItemType.TEAM_B, "1", 0.76f, 0.22f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.48f, 0.45f),
+                        CourtItem("b3", CourtItemType.TEAM_B, "O", 0.20f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.52f, 0.74f),
+                        CourtItem("ring1", CourtItemType.TARGET_RING, "", 0.65f, 0.56f)
+                    ),
+                    strokes = emptyList(),
+                    showZones = true
+                )
+            ),
+            AnimationKeyframe(
+                id = "anim_k1_f3",
+                label = "Armado rápido a Punta 4",
+                durationMs = 1200L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("a1", CourtItemType.TEAM_A, "A", 0.65f, 0.55f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "L", 0.28f, 0.68f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.16f, 0.63f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "P", 0.62f, 0.75f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "C", 0.46f, 0.54f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "O", 0.86f, 0.58f),
+                        CourtItem("b1", CourtItemType.TEAM_B, "1", 0.76f, 0.24f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.44f, 0.45f),
+                        CourtItem("b3", CourtItemType.TEAM_B, "O", 0.18f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.64f, 0.55f),
+                        CourtItem("ring1", CourtItemType.TARGET_RING, "", 0.65f, 0.56f)
+                    ),
+                    strokes = emptyList(),
+                    showZones = true
+                )
+            ),
+            AnimationKeyframe(
+                id = "anim_k1_f4",
+                label = "Ataque diagonal + cobertura",
+                durationMs = 1400L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("a1", CourtItemType.TEAM_A, "A", 0.58f, 0.60f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "L", 0.22f, 0.62f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.16f, 0.53f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "P", 0.42f, 0.68f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "C", 0.42f, 0.55f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "O", 0.78f, 0.64f),
+                        CourtItem("b1", CourtItemType.TEAM_B, "1", 0.78f, 0.22f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.26f, 0.45f),
+                        CourtItem("b3", CourtItemType.TEAM_B, "O", 0.16f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.78f, 0.20f),
+                        CourtItem("ring1", CourtItemType.TARGET_RING, "", 0.65f, 0.56f)
+                    ),
+                    strokes = listOf(
+                        CourtStroke(
+                            id = "anim_k1_s4",
+                            points = listOf(
+                                NormalizedPoint(0.18f, 0.52f),
+                                NormalizedPoint(0.48f, 0.36f),
+                                NormalizedPoint(0.76f, 0.21f)
+                            ),
+                            colorHex = "#22E082",
+                            isArrow = true,
+                            isDashed = false
+                        )
+                    ),
+                    showZones = true
+                )
+            )
+        )
+
+        val k2Frames = listOf(
+            AnimationKeyframe(
+                id = "anim_k2_f1",
+                label = "Cierre de bloqueo doble en 2",
+                durationMs = 1400L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("b1", CourtItemType.TEAM_B, "4", 0.84f, 0.46f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.50f, 0.44f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.82f, 0.49f),
+                        CourtItem("a1", CourtItemType.TEAM_A, "C", 0.72f, 0.54f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "O", 0.84f, 0.54f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.28f, 0.64f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "L", 0.24f, 0.80f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "6", 0.55f, 0.85f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "A", 0.82f, 0.75f),
+                        CourtItem("cone1", CourtItemType.CONE, "", 0.66f, 0.56f)
+                    ),
+                    strokes = emptyList(),
+                    showZones = true
+                )
+            ),
+            AnimationKeyframe(
+                id = "anim_k2_f2",
+                label = "Defensa del líbero y transición",
+                durationMs = 1300L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("b1", CourtItemType.TEAM_B, "4", 0.82f, 0.42f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.48f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.27f, 0.77f),
+                        CourtItem("a1", CourtItemType.TEAM_A, "C", 0.50f, 0.62f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "O", 0.86f, 0.67f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.16f, 0.68f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "L", 0.26f, 0.79f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "6", 0.52f, 0.80f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "A", 0.66f, 0.56f),
+                        CourtItem("cone1", CourtItemType.CONE, "", 0.66f, 0.56f)
+                    ),
+                    strokes = emptyList(),
+                    showZones = true
+                )
+            ),
+            AnimationKeyframe(
+                id = "anim_k2_f3",
+                label = "Contraataque rápido por Opuesto",
+                durationMs = 1400L,
+                diagram = TacticalDiagram(
+                    items = listOf(
+                        CourtItem("b1", CourtItemType.TEAM_B, "4", 0.82f, 0.45f),
+                        CourtItem("b2", CourtItemType.TEAM_B, "C", 0.66f, 0.45f),
+                        CourtItem("ball1", CourtItemType.BALL, "", 0.22f, 0.21f),
+                        CourtItem("a1", CourtItemType.TEAM_A, "C", 0.48f, 0.54f),
+                        CourtItem("a2", CourtItemType.TEAM_A, "O", 0.85f, 0.53f),
+                        CourtItem("a3", CourtItemType.TEAM_A, "P", 0.18f, 0.56f),
+                        CourtItem("a4", CourtItemType.TEAM_A, "L", 0.58f, 0.70f),
+                        CourtItem("a5", CourtItemType.TEAM_A, "6", 0.46f, 0.76f),
+                        CourtItem("a6", CourtItemType.TEAM_A, "A", 0.66f, 0.56f),
+                        CourtItem("cone1", CourtItemType.CONE, "", 0.66f, 0.56f)
+                    ),
+                    strokes = listOf(
+                        CourtStroke(
+                            id = "anim_k2_s3",
+                            points = listOf(
+                                NormalizedPoint(0.84f, 0.52f),
+                                NormalizedPoint(0.52f, 0.36f),
+                                NormalizedPoint(0.24f, 0.22f)
+                            ),
+                            colorHex = "#29C5F6",
+                            isArrow = true,
+                            isDashed = false
+                        )
+                    ),
+                    showZones = true
+                )
+            )
+        )
+
+        return listOf(
+            TacticalAnimationEntity(
+                title = "Animación K1: Recepción W y ataque por 4",
+                description = "Transición completa desde saque rival hasta remate diagonal con cobertura.",
+                sessionId = null,
+                framesJson = DiagramSerializer.keyframesToJson(k1Frames)
+            ),
+            TacticalAnimationEntity(
+                title = "Animación K2: Bloqueo doble y contraataque",
+                description = "Cierre en red, defensa del líbero y salida rápida por el opuesto.",
+                sessionId = null,
+                framesJson = DiagramSerializer.keyframesToJson(k2Frames)
+            )
         )
     }
 }

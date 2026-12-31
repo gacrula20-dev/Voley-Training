@@ -1,6 +1,7 @@
 package com.example.ui.court
 
 import android.graphics.RectF
+import com.example.data.model.CourtBoardType
 
 data class CourtBounds(
     val outerRect: RectF,
@@ -20,21 +21,40 @@ data class CourtBounds(
 }
 
 object CourtGeometry {
-    private const val COURT_ASPECT_RATIO = 9f / 18f
 
-    fun compute(canvasWidth: Float, canvasHeight: Float, marginFraction: Float = 0.08f): CourtBounds {
+    fun compute(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        boardType: CourtBoardType = CourtBoardType.FULL_COURT,
+        marginFraction: Float = 0.08f
+    ): CourtBounds {
         val outer = RectF(0f, 0f, canvasWidth, canvasHeight)
-        val availW = canvasWidth * (1f - marginFraction * 2f)
-        val availH = canvasHeight * (1f - marginFraction * 2f)
+        val effectiveMargin = when (boardType) {
+            CourtBoardType.BLANK_BOARD -> 0.045f
+            CourtBoardType.HORIZONTAL_COURT -> 0.075f
+            else -> marginFraction
+        }
+        val availW = (canvasWidth * (1f - effectiveMargin * 2f)).coerceAtLeast(1f)
+        val availH = (canvasHeight * (1f - effectiveMargin * 2f)).coerceAtLeast(1f)
 
+        if (boardType == CourtBoardType.BLANK_BOARD) {
+            val left = (canvasWidth - availW) / 2f
+            val top = (canvasHeight - availH) / 2f
+            return CourtBounds(
+                outerRect = outer,
+                courtRect = RectF(left, top, left + availW, top + availH)
+            )
+        }
+
+        val targetAspect = boardType.courtAspectRatio
         val courtW: Float
         val courtH: Float
-        if (availW / availH > COURT_ASPECT_RATIO) {
+        if (availW / availH > targetAspect) {
             courtH = availH
-            courtW = courtH * COURT_ASPECT_RATIO
+            courtW = courtH * targetAspect
         } else {
             courtW = availW
-            courtH = courtW / COURT_ASPECT_RATIO
+            courtH = courtW / targetAspect
         }
 
         val left = (canvasWidth - courtW) / 2f

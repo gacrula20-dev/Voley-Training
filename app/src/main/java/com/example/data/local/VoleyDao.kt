@@ -147,6 +147,22 @@ interface VoleyDao {
     @Query("DELETE FROM saved_diagrams WHERE id = :diagramId")
     suspend fun deleteSavedDiagramById(diagramId: Long)
 
+    // Saved tactical animations
+    @Query("SELECT * FROM tactical_animations ORDER BY updatedAtMillis DESC")
+    fun observeAllAnimations(): Flow<List<TacticalAnimationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnimation(animation: TacticalAnimationEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnimations(animations: List<TacticalAnimationEntity>)
+
+    @Query("DELETE FROM tactical_animations WHERE id = :animationId")
+    suspend fun deleteAnimationById(animationId: Long)
+
+    @Query("SELECT COUNT(*) FROM tactical_animations")
+    suspend fun getAnimationCount(): Int
+
     @Query("SELECT COUNT(*) FROM training_sessions")
     suspend fun getSessionCount(): Int
 }

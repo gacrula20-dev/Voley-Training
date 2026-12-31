@@ -107,6 +107,11 @@ fun VoleyPlanApp(
     val allSessions by viewModel.allSessions.collectAsStateWithLifecycle()
     val drills by viewModel.drills.collectAsStateWithLifecycle()
     val savedDiagrams by viewModel.savedDiagrams.collectAsStateWithLifecycle()
+    val savedAnimations by viewModel.savedAnimations.collectAsStateWithLifecycle()
+    val animationFrames by viewModel.animationFrames.collectAsStateWithLifecycle()
+    val activeFrameIndex by viewModel.activeFrameIndex.collectAsStateWithLifecycle()
+    val activeAnimationTitle by viewModel.activeAnimationTitle.collectAsStateWithLifecycle()
+    val animationAutoPlayTrigger by viewModel.animationAutoPlayTrigger.collectAsStateWithLifecycle()
     val plannerDraft by viewModel.plannerDraft.collectAsStateWithLifecycle()
     val sequenceEditorDraft by viewModel.sequenceEditorDraft.collectAsStateWithLifecycle()
     val boardDiagram by viewModel.boardDiagram.collectAsStateWithLifecycle()
@@ -250,8 +255,12 @@ fun VoleyPlanApp(
                             modifier = contentModifier
                         )
                     } else if (detailSession != null) {
+                        val linkedAnimations = remember(savedAnimations, detailSession.session.id) {
+                            savedAnimations.filter { it.sessionId == detailSession.session.id }
+                        }
                         SessionDetailScreen(
                             sessionWithBlocks = detailSession,
+                            linkedAnimations = linkedAnimations,
                             isExportingPdf = isExportingPdf,
                             onBack = { viewModel.closeSessionDetail() },
                             onEdit = { viewModel.editSessionInPlanner(detailSession) },
@@ -280,6 +289,12 @@ fun VoleyPlanApp(
                             },
                             onDeleteSequence = { seqId ->
                                 viewModel.deletePersistedSequence(seqId)
+                            },
+                            onPlayAnimation = { anim ->
+                                viewModel.loadAnimationIntoBoard(anim, autoPlay = true)
+                            },
+                            onCreateAnimation = {
+                                viewModel.openAnimationStudioFromSession(detailSession.session.sessionDiagramJson)
                             },
                             onExportPdf = { options ->
                                 viewModel.exportAndShareSessionPdf(detailSession, options)
@@ -321,9 +336,15 @@ fun VoleyPlanApp(
                                 binding = boardBinding,
                                 allSessions = allSessions,
                                 savedDiagrams = savedDiagrams,
+                                animationFrames = animationFrames,
+                                activeFrameIndex = activeFrameIndex,
+                                activeAnimationTitle = activeAnimationTitle,
+                                savedAnimations = savedAnimations,
+                                autoPlayTrigger = animationAutoPlayTrigger,
                                 onDiagramChange = { updated, pushUndo ->
                                     viewModel.updateBoardDiagram(updated, pushUndo)
                                 },
+                                onChangeBoardType = { viewModel.changeBoardType(it) },
                                 onPushUndoSnapshot = { viewModel.pushBoardUndoSnapshot() },
                                 onUndo = { viewModel.undoBoard() },
                                 onClear = { viewModel.clearBoard() },
@@ -337,6 +358,18 @@ fun VoleyPlanApp(
                                 onLoadSavedDiagram = { viewModel.loadSavedDiagramIntoBoard(it) },
                                 onDeleteSavedDiagram = { viewModel.deleteSavedDiagram(it) },
                                 onCancelBinding = { viewModel.cancelBoardBinding() },
+                                onSelectFrame = { viewModel.selectAnimationFrame(it) },
+                                onAddKeyframe = { viewModel.addAnimationKeyframe() },
+                                onDeleteKeyframe = { viewModel.deleteAnimationKeyframe(it) },
+                                onUpdateKeyframeMeta = { idx, label, durationMs ->
+                                    viewModel.updateAnimationKeyframeMeta(idx, label, durationMs)
+                                },
+                                onResetAnimation = { viewModel.resetAnimationStudio() },
+                                onSaveAnimation = { title, desc, sessionId ->
+                                    viewModel.saveCurrentAnimation(title, desc, sessionId)
+                                },
+                                onLoadAnimation = { viewModel.loadAnimationIntoBoard(it, autoPlay = true) },
+                                onDeleteAnimation = { viewModel.deleteSavedAnimation(it) },
                                 modifier = contentModifier
                             )
 

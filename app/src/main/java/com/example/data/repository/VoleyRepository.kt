@@ -5,6 +5,7 @@ import com.example.data.local.DrillEntity
 import com.example.data.local.SavedDiagramEntity
 import com.example.data.local.SeedData
 import com.example.data.local.SessionWithBlocks
+import com.example.data.local.TacticalAnimationEntity
 import com.example.data.local.TrainingBlockEntity
 import com.example.data.local.TrainingSessionEntity
 import com.example.data.local.VoleyDao
@@ -22,6 +23,7 @@ class VoleyRepository(private val dao: VoleyDao) {
     val allSessions: Flow<List<SessionWithBlocks>> = dao.observeAllSessions()
     val allDrills: Flow<List<DrillEntity>> = dao.observeAllDrills()
     val savedDiagrams: Flow<List<SavedDiagramEntity>> = dao.observeSavedDiagrams()
+    val allAnimations: Flow<List<TacticalAnimationEntity>> = dao.observeAllAnimations()
 
     fun observeSession(sessionId: Long): Flow<SessionWithBlocks?> =
         dao.observeSessionWithBlocks(sessionId)
@@ -40,6 +42,9 @@ class VoleyRepository(private val dao: VoleyDao) {
                 SeedData.initialSessions().forEach { bundle ->
                     dao.saveSessionWithBlocks(bundle.session, bundle.blocks, bundle.sequences)
                 }
+            }
+            if (dao.getAnimationCount() == 0) {
+                dao.insertAnimations(SeedData.initialAnimations())
             }
             seeded = true
         }
@@ -141,4 +146,10 @@ class VoleyRepository(private val dao: VoleyDao) {
         )
 
     suspend fun deleteSavedDiagram(diagramId: Long) = dao.deleteSavedDiagramById(diagramId)
+
+    suspend fun saveAnimation(animation: TacticalAnimationEntity): Long =
+        dao.insertAnimation(animation)
+
+    suspend fun deleteAnimation(animationId: Long) =
+        dao.deleteAnimationById(animationId)
 }

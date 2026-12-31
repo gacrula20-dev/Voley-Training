@@ -95,6 +95,19 @@ data class SavedDiagramEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "tactical_animations")
+data class TacticalAnimationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val description: String = "",
+    val sessionId: Long? = null,
+    val framesJson: String = "[]",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    fun parsedFrames(): List<com.example.data.model.AnimationKeyframe> =
+        DiagramSerializer.keyframesFromJson(framesJson)
+}
+
 data class SessionWithBlocks(
     @Embedded val session: TrainingSessionEntity,
     @Relation(
